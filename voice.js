@@ -53,11 +53,10 @@ class VoiceInput {
             if (this.currentTargetElement) {
                 const input = this.currentTargetElement;
                 if (input) {
-                    // Process the transcript for numbers and special formatting
-                    const idOrName = input.id || input.name || '';
+                    // Determine a field identifier: prefer explicit data attribute
+                    const idOrName = (input.dataset && input.dataset.voiceField) || input.id || input.name || '';
                     const processed = this.processTranscript(transcript, idOrName);
                     input.value = processed;
-                    
                     // Trigger input event for any listeners
                     input.dispatchEvent(new Event('input', { bubbles: true }));
                 }
@@ -145,20 +144,22 @@ class VoiceInput {
      */
     processTranscript(text, fieldId) {
         let processed = text.trim();
-        
-        // Fields that should have numbers extracted/converted
-        const numericFields = ['customer-ico', 'customer-dic', 'customer-zip', 'item-qty', 'item-price'];
-        
-        if (numericFields.some(f => fieldId.includes(f.replace('customer-', '').replace('item-', '')))) {
+
+        const fid = (fieldId || '').toLowerCase();
+
+        // If this field looks numeric (price, qty, ico, dic, zip, iban) convert spoken numbers
+        const numericKeywords = ['ico', 'dic', 'zip', 'price', 'qty', 'iban'];
+        if (numericKeywords.some(k => fid.includes(k))) {
             processed = this.convertSpokenNumbers(processed);
+            return processed;
         }
-        
-        // Capitalize first letter for name/address fields
-        const capitalizeFields = ['customer-name', 'customer-street', 'customer-city'];
-        if (capitalizeFields.some(f => fieldId.includes(f.replace('customer-', '')))) {
+
+        // Fields that should be capitalized (names, streets, city, description)
+        const capitalizeKeywords = ['name', 'street', 'city', 'desc'];
+        if (capitalizeKeywords.some(k => fid.includes(k))) {
             processed = this.capitalize(processed);
         }
-        
+
         return processed;
     }
     
