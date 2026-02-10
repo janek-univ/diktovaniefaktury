@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="sk">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fakturácia - Hlasový Vstup</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>🎤 Fakturácia</h1>
+            <nav>
+                <button class="nav-btn active" data-tab="invoice">Nová Faktúra</button>
+                <button class="nav-btn" data-tab="settings">Nastavenia</button>
+            </nav>
+        </header>
+
+        <!-- Tab: Nastavenia živnostníka -->
+        <section id="settings" class="tab-content hidden">
+            <h2>Údaje Živnostníka</h2>
+            <form id="settings-form">
+                <div class="form-group">
+                    <label>Meno / Názov firmy</label>
+                    <input type="text" id="my-name" placeholder="Ján Novák">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>IČO</label>
+                        <input type="text" id="my-ico" placeholder="12345678">
+                    </div>
+                    <div class="form-group">
+                        <label>DIČ</label>
+                        <input type="text" id="my-dic" placeholder="1234567890">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Ulica a číslo</label>
+                    <input type="text" id="my-street" placeholder="Hlavná 1">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Mesto</label>
+                        <input type="text" id="my-city" placeholder="Bratislava">
+                    </div>
+                    <div class="form-group">
+                        <label>PSČ</label>
+                        <input type="text" id="my-zip" placeholder="81101">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>IBAN</label>
+                    <input type="text" id="my-iban" placeholder="SK00 0000 0000 0000 0000 0000">
+                </div>
+                <div class="form-group">
+                    <label>Názov banky</label>
+                    <input type="text" id="my-bank" placeholder="Slovenská sporiteľňa">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Telefón</label>
+                        <input type="text" id="my-phone" placeholder="+421 900 000 000">
+                    </div>
+                    <div class="form-group">
+                        <label>Email</label>
+                        <input type="email" id="my-email" placeholder="jan@example.com">
+                    </div>
+                </div>
+                <button type="submit" class="btn-primary">Uložiť nastavenia</button>
+            </form>
+        </section>
+
+        <!-- Tab: Nová faktúra -->
+        <section id="invoice" class="tab-content">
+            <h2>Nová Faktúra</h2>
+
+            <div class="invoice-meta">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Číslo faktúry</label>
+                        <input type="text" id="invoice-number" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label>Dátum vystavenia</label>
+                        <input type="date" id="invoice-date">
+                    </div>
+                    <div class="form-group">
+                        <label>Dátum splatnosti</label>
+                        <input type="date" id="due-date">
+                    </div>
+                </div>
+            </div>
+
+            <div class="customer-section">
+                <h3>Odberateľ</h3>
+                <div class="form-group">
+                    <label>Typ odberateľa</label>
+                    <select id="customer-type">
+                        <option value="physical">Fyzická osoba</option>
+                        <option value="legal">Právnická osoba (firma)</option>
+                    </select>
+                </div>
+                <div class="form-group voice-input">
+                    <label>Meno / Názov firmy</label>
+                    <div class="input-with-mic">
+                        <input type="text" id="customer-name" placeholder="Diktujte alebo píšte...">
+                        <button type="button" class="mic-btn" data-target="customer-name">🎤</button>
+                    </div>
+                </div>
+                <div id="legal-fields" class="hidden">
+                    <div class="form-row">
+                        <div class="form-group voice-input">
+                            <label>IČO</label>
+                            <div class="input-with-mic">
+                                <input type="text" id="customer-ico" placeholder="IČO firmy">
+                                <button type="button" class="mic-btn" data-target="customer-ico">🎤</button>
+                            </div>
+                        </div>
+                        <div class="form-group voice-input">
+                            <label>DIČ</label>
+                            <div class="input-with-mic">
+                                <input type="text" id="customer-dic" placeholder="DIČ firmy">
+                                <button type="button" class="mic-btn" data-target="customer-dic">🎤</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group voice-input">
+                    <label>Ulica a číslo</label>
+                    <div class="input-with-mic">
+                        <input type="text" id="customer-street" placeholder="Adresa">
+                        <button type="button" class="mic-btn" data-target="customer-street">🎤</button>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group voice-input">
+                        <label>Mesto</label>
+                        <div class="input-with-mic">
+                            <input type="text" id="customer-city" placeholder="Mesto">
+                            <button type="button" class="mic-btn" data-target="customer-city">🎤</button>
+                        </div>
+                    </div>
+                    <div class="form-group voice-input">
+                        <label>PSČ</label>
+                        <div class="input-with-mic">
+                            <input type="text" id="customer-zip" placeholder="PSČ">
+                            <button type="button" class="mic-btn" data-target="customer-zip">🎤</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="items-section">
+                <h3>Položky faktúry</h3>
+                <div id="invoice-items">
+                    <!-- Items will be added here -->
+                </div>
+                <button type="button" id="add-item" class="btn-secondary">+ Pridať položku</button>
+            </div>
+
+            <div class="totals-section">
+                <div class="total-row">
+                    <span>Celkom:</span>
+                    <span id="total-amount">0,00 €</span>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button type="button" id="preview-btn" class="btn-secondary">Náhľad</button>
+                <button type="button" id="generate-pdf" class="btn-primary">Stiahnuť PDF</button>
+            </div>
+        </section>
+
+        <!-- Preview Modal -->
+        <div id="preview-modal" class="modal hidden">
+            <div class="modal-content">
+                <button class="close-modal">&times;</button>
+                <div id="invoice-preview"></div>
+            </div>
+        </div>
+
+        <!-- Voice Status -->
+        <div id="voice-status" class="voice-status hidden">
+            <div class="voice-indicator">
+                <span class="pulse"></span>
+                <span>Počúvam...</span>
+            </div>
+        </div>
+    </div>
+
+    <script src="voice.js"></script>
+    <script src="dejavu-font.js"></script>
+    <script src="pdf-generator.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>
