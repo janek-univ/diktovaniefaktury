@@ -248,6 +248,13 @@ class InvoiceApp {
                 }
 
                 if (actualInput) {
+                    // Mark the field so the voice processor knows the type
+                    if (targetId.includes('desc')) {
+                        actualInput.dataset.voiceField = 'item-desc';
+                    } else if (targetId.includes('price')) {
+                        actualInput.dataset.voiceField = 'item-price';
+                    }
+
                     // Pass the actual input element to voiceInput (avoids setting dynamic IDs)
                     window.voiceInput.toggleListening(actualInput, btn);
                 }
