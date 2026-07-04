@@ -41,6 +41,49 @@ class PDFGenerator {
     }
 
     /**
+     * Add a new page and re-apply the font. Returns the new y (top margin).
+     */
+    newPage() {
+        this.doc.addPage();
+        if (this.fontBase64) {
+            this.doc.setFont('DejaVuSans');
+        } else {
+            this.doc.setFont('helvetica');
+        }
+        return 20;
+    }
+
+    /**
+     * Ensure there is `needed` mm of space remaining on the page.
+     * If not, adds a new page and returns the reset y.
+     * PAGE_H = 297mm for A4; bottom margin = 15mm → usable bottom = 282.
+     */
+    ensureSpace(y, needed) {
+        const pageH = this.doc.internal.pageSize.height;
+        if (y + needed > pageH - 15) {
+            return this.newPage();
+        }
+        return y;
+    }
+
+    /**
+     * Draw the items-table column header row at position y.
+     * Returns y advanced past the header.
+     */
+    drawItemsHeader(y) {
+        this.doc.setFillColor(79, 70, 229);
+        this.doc.rect(20, y, 170, 10, 'F');
+        this.doc.setTextColor(255, 255, 255);
+        this.doc.setFontSize(10);
+        y += 7;
+        this.doc.text('Popis', 25, y);
+        this.doc.text('Množstvo', 100, y);
+        this.doc.text('Jedn. cena', 130, y);
+        this.doc.text('Celkom', 165, y);
+        return y + 8;
+    }
+
+    /**
      * Generate PDF invoice
      * @param {Object} data - Invoice data
      */
@@ -142,9 +185,9 @@ class PDFGenerator {
 
         y += 15;
 
-        // Dates and payment info
+        // Dates, symbols and payment info
         this.doc.setFillColor(245, 247, 250);
-        this.doc.rect(20, y, 170, 20, 'F');
+        this.doc.rect(20, y, 170, 34, 'F');
 
         y += 7;
         this.doc.setTextColor(60, 60, 60);
@@ -152,47 +195,78 @@ class PDFGenerator {
         this.doc.text(`Dátum splatnosti: ${data.dueDate}`, 100, y);
 
         y += 7;
+        this.doc.text(`Dátum dodania: ${data.deliveryDate || '—'}`, 25, y);
+        this.doc.text(`Variabilný symbol: ${data.variableSymbol || data.invoiceNumber}`, 100, y);
+
+        y += 7;
         if (data.supplier.iban) {
             this.doc.text(`IBAN: ${data.supplier.iban}`, 25, y);
+        }
+        if (data.constantSymbol) {
+            this.doc.text(`Konštantný symbol: ${data.constantSymbol}`, 100, y);
+        }
+        if (data.paymentMethod) {
+            y += 6;
+            this.doc.text(`Forma úhrady: ${data.paymentMethod}`, 25, y);
         }
 
         y += 15;
 
+        // Intro text for items
+        if (data.itemsIntro) {
+            this.doc.setFontSize(11);
+            this.doc.setTextColor(40,40,40);
+            const introLines = this.doc.splitTextToSize(data.itemsIntro, 150);
+            introLines.forEach(line => {
+                y = this.ensureSpace(y, 8);
+                this.doc.text(line, 25, y);
+                y += 6;
+            });
+            y += 4;
+        }
+
         // Items table header
-        this.doc.setFillColor(79, 70, 229);
-        this.doc.rect(20, y, 170, 10, 'F');
+        y = this.ensureSpace(y, 20); // header (10) + at least one row (10)
+        y = this.drawItemsHeader(y);
 
-        this.doc.setTextColor(255, 255, 255);
-        this.doc.setFontSize(10);
-        y += 7;
-        this.doc.text('Popis', 25, y);
-        this.doc.text('Množstvo', 100, y);
-        this.doc.text('Jedn. cena', 130, y);
-        this.doc.text('Celkom', 165, y);
-
-        y += 8;
-
-        // Items
+        // Items — with automatic page break
         this.doc.setTextColor(40, 40, 40);
         let total = 0;
+        let rowIndex = 0;
 
-        data.items.forEach((item, index) => {
+        for (const item of data.items) {
             const itemTotal = (parseFloat(item.quantity) || 0) * (parseFloat(item.price) || 0);
             total += itemTotal;
 
-            // Alternate row colors
-            if (index % 2 === 0) {
+            // Check page space for next row (10mm per row)
+            if (y + 10 > this.doc.internal.pageSize.height - 15) {
+                y = this.newPage();
+                y = this.drawItemsHeader(y);
+                rowIndex = 0; // reset stripe counter after new header
+            }
+
+            // Alternate row colours
+            if (rowIndex % 2 === 0) {
                 this.doc.setFillColor(250, 250, 252);
                 this.doc.rect(20, y - 5, 170, 10, 'F');
             }
 
+            this.doc.setFontSize(9);
+            this.doc.setTextColor(40, 40, 40);
             this.doc.text(item.description || '', 25, y);
             this.doc.text(`${item.quantity || 0} ${item.unit || 'ks'}`, 100, y);
             this.doc.text(`${this.formatPrice(item.price)} €`, 130, y);
             this.doc.text(`${this.formatPrice(itemTotal)} €`, 165, y);
 
             y += 10;
-        });
+            rowIndex++;
+        }
+
+        // ── Footer block: total + VAT note + contact + bank + signature + QR ──
+        // Needs at least: 5(gap)+10(line)+10(total)+20(VAT/contact)+20(sig)+50(QR+label) = ~115mm
+        // If not enough space, start a fresh page.
+        const FOOTER_NEEDED = 115;
+        y = this.ensureSpace(y, FOOTER_NEEDED);
 
         // Total
         y += 5;
@@ -214,7 +288,7 @@ class PDFGenerator {
 
         // Contact info
         if (data.supplier.phone || data.supplier.email) {
-            y += 10;
+            y += 8;
             const contact = [data.supplier.phone, data.supplier.email].filter(Boolean).join(' | ');
             this.doc.text(contact, 20, y);
         }
@@ -225,7 +299,18 @@ class PDFGenerator {
             this.doc.text(`Banka: ${data.supplier.bank}`, 20, y);
         }
 
-        // QR Code for payment (EPC QR / SEPA Credit Transfer)
+        // Signature area (left side) — always at same y as QR
+        const footerY = y + 20;
+        const sigX1 = 25;
+        const sigX2 = 95;
+        this.doc.setDrawColor(0, 0, 0);
+        this.doc.setLineWidth(0.4);
+        this.doc.line(sigX1, footerY, sigX2, footerY);
+        this.doc.setFontSize(10);
+        this.doc.setTextColor(40, 40, 40);
+        this.doc.text('Podpis dodávateľa', (sigX1 + sigX2) / 2, footerY + 6, { align: 'center' });
+
+        // QR Code — right side, same row as signature
         if (data.supplier.iban) {
             const qrDataUrl = await this.generatePaymentQR(data, total);
             if (qrDataUrl) {
@@ -233,18 +318,13 @@ class PDFGenerator {
                 const qrX = 148;
                 const qrY = y + 8;
 
-                // Ensure QR code fits on the page
-                const pageHeight = this.doc.internal.pageSize.height;
-                const finalQrY = (qrY + qrSize + 20 > pageHeight) ? pageHeight - qrSize - 20 : qrY;
+                this.doc.addImage(qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
 
-                this.doc.addImage(qrDataUrl, 'PNG', qrX, finalQrY, qrSize, qrSize);
-
-                // Label below QR code
                 this.doc.setFontSize(7);
                 this.doc.setTextColor(120, 120, 120);
-                this.doc.text('pay by square', qrX + qrSize / 2, finalQrY + qrSize + 4, { align: 'center' });
+                this.doc.text('pay by square', qrX + qrSize / 2, qrY + qrSize + 4, { align: 'center' });
                 this.doc.setFontSize(6);
-                this.doc.text('QR platba · SEPA Credit Transfer', qrX + qrSize / 2, finalQrY + qrSize + 8, { align: 'center' });
+                this.doc.text('QR platba · SEPA Credit Transfer', qrX + qrSize / 2, qrY + qrSize + 8, { align: 'center' });
             }
         }
 
@@ -252,63 +332,32 @@ class PDFGenerator {
     }
 
     /**
-     * Generate a payment QR code using EPC QR Code standard (EPC069-12).
-     * Returns a PNG data URL (converted from the library's GIF output via canvas)
-     * so jsPDF can embed it correctly.
+     * Generate a payment QR code using the Slovak "PAY by square" standard.
+     * This format is recognized by Slovak banking apps (mBank, Tatra banka, SLSP, etc.)
+     * Returns a PNG data URL so jsPDF can embed it correctly.
      */
     async generatePaymentQR(data, total) {
         try {
-            const iban = (data.supplier.iban || '').replace(/\s/g, '');
-            if (!iban) return null;
+            // Wait for the PayBySquare module to be available
+            if (!window.PayBySquare) {
+                console.warn('PayBySquare module not loaded yet');
+                return null;
+            }
 
-            const amount = (parseFloat(total) || 0).toFixed(2);
-            const name = (data.supplier.name || '').substring(0, 70);
-            const vs = data.invoiceNumber || '';
-            const msg = (`Faktura ${vs}`).substring(0, 140);
+            const payBySquareString = await window.PayBySquare.generatePayBySquareString(data, total);
+            if (!payBySquareString) {
+                console.warn('Failed to generate PAY by square string');
+                return null;
+            }
 
-            // EPC QR Code format (EPC069-12) - European Payments Council standard
-            const lines = [
-                'BCD',                  // Service Tag (fixed)
-                '002',                  // Version
-                '1',                    // Character set (1 = UTF-8)
-                'SCT',                  // Identification (SEPA Credit Transfer)
-                '',                     // BIC (optional, banks resolve from IBAN)
-                name,                   // Beneficiary name (max 70 chars)
-                iban,                   // Beneficiary IBAN
-                `EUR${amount}`,         // Amount (EUR prefix + value)
-                '',                     // Purpose code (optional)
-                vs,                     // Structured reference (variable symbol)
-                msg,                    // Unstructured reference (message)
-                ''                      // Beneficiary to originator info
-            ];
+            // Generate QR code as GIF data URL, then convert to PNG for jsPDF
+            const gifDataUrl = window.PayBySquare.generateQRCodeFromString(payBySquareString, 8);
+            if (!gifDataUrl) {
+                console.warn('Failed to generate QR code image');
+                return null;
+            }
 
-            const qrString = lines.join('\n');
-
-            // Use UTF-8 encoding for proper diacritics
-            qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
-
-            const qr = qrcode(0, 'M');
-            qr.addData(qrString);
-            qr.make();
-
-            // The library produces a GIF data URL.
-            // Convert to PNG via canvas so jsPDF handles it correctly.
-            const gifDataUrl = qr.createDataURL(8, 0);
-
-            const img = await new Promise((resolve, reject) => {
-                const i = new Image();
-                i.onload = () => resolve(i);
-                i.onerror = reject;
-                i.src = gifDataUrl;
-            });
-
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0);
-
-            return canvas.toDataURL('image/png');
+            return await window.PayBySquare.convertGifToPng(gifDataUrl);
         } catch (e) {
             console.warn('QR code generation failed:', e);
             return null;

@@ -206,7 +206,6 @@ class VoiceInput {
 }
 
 // Initialize voice input when DOM is ready
-let voiceInput;
 document.addEventListener('DOMContentLoaded', () => {
-    voiceInput = new VoiceInput();
+    window.voiceInput = new VoiceInput();
 });

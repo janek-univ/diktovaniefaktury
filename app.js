@@ -124,6 +124,20 @@ class InvoiceApp {
         // Set up invoice number field
         const invoiceNumber = document.getElementById('invoice-number');
         invoiceNumber.value = this.generateInvoiceNumber();
+
+        // Defaults for new fields
+        const variableInput = document.getElementById('variable-symbol');
+        const constantInput = document.getElementById('constant-symbol');
+        const deliveryInput = document.getElementById('delivery-date');
+        const paymentInput = document.getElementById('payment-method');
+
+        if (variableInput && !variableInput.value) variableInput.value = invoiceNumber.value;
+        if (constantInput && !constantInput.value) constantInput.value = '0308';
+        if (deliveryInput) deliveryInput.value = this.formatDateForInput(new Date());
+        if (paymentInput && !paymentInput.value) paymentInput.value = 'Prevodom na účet (IBAN)';
+        // Intro text for items
+        const itemsIntro = document.getElementById('items-intro');
+        if (itemsIntro && !itemsIntro.value) itemsIntro.value = 'Fakturujem vám nasledovné položky:';
     }
 
     generateInvoiceNumber() {
@@ -144,6 +158,8 @@ class InvoiceApp {
 
         document.getElementById('invoice-date').value = this.formatDateForInput(today);
         document.getElementById('due-date').value = this.formatDateForInput(dueDate);
+        const delivery = document.getElementById('delivery-date');
+        if (delivery && !delivery.value) delivery.value = this.formatDateForInput(today);
     }
 
     formatDateForInput(date) {
@@ -324,7 +340,9 @@ class InvoiceApp {
                 <div class="preview-title">FAKTÚRA</div>
                 <div>
                     <strong>Číslo:</strong> ${data.invoiceNumber}<br>
-                    <strong>Dátum:</strong> ${data.invoiceDate}<br>
+                    <strong>Variabilný symbol:</strong> ${data.variableSymbol || data.invoiceNumber}<br>
+                    <strong>Dátum vystavenia:</strong> ${data.invoiceDate}<br>
+                    <strong>Dátum dodania:</strong> ${data.deliveryDate || '—'}<br>
                     <strong>Splatnosť:</strong> ${data.dueDate}
                 </div>
             </div>
@@ -349,6 +367,7 @@ class InvoiceApp {
                 </div>
             </div>
             
+            ${data.itemsIntro ? `<p style="margin:14px 0;font-weight:700;">${data.itemsIntro}</p>` : ''}
             <table class="preview-table">
                 <thead>
                     <tr>
@@ -369,7 +388,15 @@ class InvoiceApp {
             
             <div class="preview-footer">
                 <p><em>Nie som platca DPH.</em></p>
-                ${data.supplier.bank ? `<p>Banka: ${data.supplier.bank}</p>` : ''}
+                    ${data.supplier.bank ? `<p>Banka: ${data.supplier.bank}</p>` : ''}
+                    ${data.constantSymbol ? `<p>Konštantný symbol: ${data.constantSymbol}</p>` : ''}
+                    ${data.paymentMethod ? `<p>Forma úhrady: ${data.paymentMethod}</p>` : ''}
+                    <div style="margin-top:24px;display:flex;justify-content:flex-start;">
+                        <div style="text-align:center;width:220px;">
+                            <div style="border-bottom:1px solid #000;height:40px;margin-bottom:6px;"></div>
+                            <div style="font-size:12px;color:#333;font-weight:700;">Podpis dodávateľa</div>
+                        </div>
+                    </div>
             </div>
             
             ${data.supplier.iban ? `<div class="preview-qr">${this.generatePreviewQR(data, total)}</div>` : ''}
@@ -377,48 +404,61 @@ class InvoiceApp {
     }
 
     /**
-     * Generate QR code HTML for preview
+     * Generate QR code HTML for preview using PAY by square format
+     * Returns a placeholder initially, then fills in the QR code asynchronously
      */
     generatePreviewQR(data, total) {
-        try {
-            const iban = (data.supplier.iban || '').replace(/\s/g, '');
-            if (!iban) return '';
+        const iban = (data.supplier.iban || '').replace(/\s/g, '');
+        if (!iban) return '';
 
-            const name = (data.supplier.name || '').substring(0, 70);
-            const vs = data.invoiceNumber || '';
-            const msg = (`Faktura ${vs}`).substring(0, 140);
-            const amount = (parseFloat(total) || 0).toFixed(2);
+        // Return a container that will be filled asynchronously
+        const containerId = 'preview-qr-container-' + Date.now();
 
-            // EPC QR Code format (EPC069-12) — same as PDF
-            const lines = [
-                'BCD', '002', '1', 'SCT', '',
-                name, iban,
-                `EUR${amount}`,
-                '', vs, msg, ''
-            ];
+        // Start async QR generation
+        setTimeout(async () => {
+            const container = document.getElementById(containerId);
+            if (!container) return;
 
-            const qrString = lines.join('\n');
+            try {
+                if (!window.PayBySquare) {
+                    container.innerHTML = '<p style="color:#f59e0b;font-size:11px;">QR modul sa načítava...</p>';
+                    // Wait a bit for the module to load
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                }
 
-            // Use UTF-8 encoding for proper diacritics
-            qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+                if (!window.PayBySquare) {
+                    container.innerHTML = '<p style="color:#ef4444;font-size:11px;">QR modul nie je dostupný</p>';
+                    return;
+                }
 
-            const qr = qrcode(0, 'M');
-            qr.addData(qrString);
-            qr.make();
+                const payBySquareString = await window.PayBySquare.generatePayBySquareString(data, total);
+                if (!payBySquareString) {
+                    container.innerHTML = '<p style="color:#ef4444;font-size:11px;">Nepodarilo sa vygenerovať QR kód</p>';
+                    return;
+                }
 
-            // Clean QR image — no overlay, label below
-            const imgTag = qr.createImgTag(4, 0);
-            return `
-                <div style="text-align:center;margin-top:15px;">
+                const imgTag = window.PayBySquare.generateQRCodeImgTag(payBySquareString, 4);
+                if (!imgTag) {
+                    container.innerHTML = '<p style="color:#ef4444;font-size:11px;">Chyba pri generovaní QR kódu</p>';
+                    return;
+                }
+
+                container.innerHTML = `
                     ${imgTag}
                     <p style="font-size:11px;color:#555;margin-top:6px;font-weight:600;">pay by square</p>
-                    <p style="font-size:10px;color:#999;margin-top:2px;">QR platba · SEPA Credit Transfer</p>
-                </div>
-            `;
-        } catch (e) {
-            console.warn('Preview QR generation failed:', e);
-            return '';
-        }
+                    <p style="font-size:10px;color:#999;margin-top:2px;">QR platba · Slovenský štandard</p>
+                `;
+            } catch (e) {
+                console.warn('Preview QR generation failed:', e);
+                container.innerHTML = '<p style="color:#ef4444;font-size:11px;">Chyba pri generovaní QR kódu</p>';
+            }
+        }, 100);
+
+        return `
+            <div id="${containerId}" style="text-align:center;margin-top:15px;">
+                <p style="font-size:11px;color:#999;">Generujem QR kód...</p>
+            </div>
+        `;
     }
 
     // === PDF Generation ===
@@ -479,8 +519,13 @@ class InvoiceApp {
 
         return {
             invoiceNumber: document.getElementById('invoice-number').value,
+            variableSymbol: document.getElementById('variable-symbol') ? document.getElementById('variable-symbol').value : '',
+            itemsIntro: document.getElementById('items-intro') ? document.getElementById('items-intro').value : '',
             invoiceDate: this.formatDateForDisplay(document.getElementById('invoice-date').value),
+            deliveryDate: (document.getElementById('delivery-date') && document.getElementById('delivery-date').value) ? this.formatDateForDisplay(document.getElementById('delivery-date').value) : '',
             dueDate: this.formatDateForDisplay(document.getElementById('due-date').value),
+            constantSymbol: document.getElementById('constant-symbol') ? document.getElementById('constant-symbol').value : '',
+            paymentMethod: document.getElementById('payment-method') ? document.getElementById('payment-method').value : '',
             supplier: {
                 name: this.settings.name || '',
                 ico: this.settings.ico || '',

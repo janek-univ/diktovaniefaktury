@@ -82,15 +82,40 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label>Číslo faktúry</label>
-                        <input type="text" id="invoice-number" readonly>
+                        <input type="text" id="invoice-number">
                     </div>
+                    <div class="form-group">
+                        <label>Variabilný symbol</label>
+                        <input type="text" id="variable-symbol" placeholder="Zvyčajne zhodný s číslom faktúry">
+                    </div>
+                    <div class="form-group">
+                        <label>Konštantný symbol</label>
+                        <input type="text" id="constant-symbol" value="0308">
+                    </div>
+                </div>
+
+                <div class="form-row">
                     <div class="form-group">
                         <label>Dátum vystavenia</label>
                         <input type="date" id="invoice-date">
                     </div>
                     <div class="form-group">
+                        <label>Dátum dodania</label>
+                        <input type="date" id="delivery-date">
+                    </div>
+                    <div class="form-group">
                         <label>Dátum splatnosti</label>
                         <input type="date" id="due-date">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group voice-input" style="flex:1">
+                        <label>Forma úhrady</label>
+                        <div class="input-with-mic">
+                            <input type="text" id="payment-method" placeholder="Prevodom na účet (IBAN)">
+                            <button type="button" class="mic-btn" data-target="payment-method">🎤</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -155,6 +180,10 @@
             </div>
 
             <div class="items-section">
+                <div class="form-group">
+                    <label>Úvodný text k položkám</label>
+                    <textarea id="items-intro" rows="2" placeholder="Fakturujem vám nasledovné položky:"></textarea>
+                </div>
                 <h3>Položky faktúry</h3>
                 <div id="invoice-items">
                     <!-- Items will be added here -->
@@ -192,6 +221,7 @@
         </div>
     </div>
 
+    <script src="bysquare-encoder.js"></script>
     <script src="voice.js"></script>
     <script src="dejavu-font.js"></script>
     <script src="pdf-generator.js"></script>
